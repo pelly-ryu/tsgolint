@@ -521,32 +521,16 @@ var NoUnnecessaryConditionRule = rule.Rule{
 			return constraintType, false
 		}
 
-		// constrainConditionalType returns the base constraint of a deferred
-		// conditional (the union of its branches). An unresolved conditional has no
-		// nullish flag, so isNullishType misreads it.
-		constrainConditionalType := func(t *checker.Type) *checker.Type {
-			if t == nil || checker.Type_flags(t)&checker.TypeFlagsConditional == 0 {
-				return t
-			}
-			if constraint := checker.Checker_getBaseConstraintOfType(ctx.TypeChecker, t); constraint != nil {
-				return constraint
-			}
-			return t
-		}
-
-		// isNullishType, but applies constrainConditionalType at every level,
-		// recursing into union members.
-		var isConstrainedNullishType func(t *checker.Type) bool
-		isConstrainedNullishType = func(t *checker.Type) bool {
-			if t == nil {
-				return false
-			}
-			t = constrainConditionalType(t)
-			if utils.IsUnionType(t) {
-				return slices.ContainsFunc(t.Types(), isConstrainedNullishType)
-			}
-			flags := checker.Type_flags(t)
-			return flags&(checker.TypeFlagsNull|checker.TypeFlagsUndefined|checker.TypeFlagsVoid) != 0
+		// isConstrainedNullishType is isNullishType, but judges a conditional type by its
+		// base constraint. An unresolvable or unknown constraint may be nullish.
+		isConstrainedNullishType := func(t *checker.Type) bool {
+			return slices.ContainsFunc(utils.UnionTypeParts(t), func(part *checker.Type) bool {
+				if checker.Type_flags(part)&checker.TypeFlagsConditional == 0 {
+					return isNullishType(part)
+				}
+				constraint := checker.Checker_getBaseConstraintOfType(ctx.TypeChecker, part)
+				return constraint == nil || isNullableType(constraint)
+			})
 		}
 
 		getPropertyNameFromLiteralType := func(t *checker.Type) (string, bool) {

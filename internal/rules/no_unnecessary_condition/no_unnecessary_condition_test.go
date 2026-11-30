@@ -1635,6 +1635,22 @@ function foo<T>(b: BoxGeneric<T>): unknown {
   return b.next?.next?.next;
 }
 `},
+		// Deferred conditional whose base constraint is unresolvable or unknown. It
+		// may be nullish, so the `?.` links are not reported.
+		{Code: `
+interface BoxUnresolved {
+  get<H = never>(name: string): [H] extends [never] ? BoxUnresolved | null : H;
+}
+declare const b: BoxUnresolved;
+const r = b.get('a')?.get('b')?.get('c');
+`},
+		{Code: `
+interface BoxUnknown {
+  get<H = never>(name: string): [H] extends [never] ? BoxUnknown | null : unknown;
+}
+declare const b: BoxUnknown;
+const r = b.get('a')?.get('b')?.get('c');
+`},
 	}, []rule_tester.InvalidTestCase{
 		// Basic always truthy/falsy cases
 		{
