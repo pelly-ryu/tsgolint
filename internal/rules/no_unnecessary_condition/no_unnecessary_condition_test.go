@@ -1584,6 +1584,37 @@ declare const rows: { x: { y: { z: number } } }[];
 rows[0]?.x.y?.z;
       `,
 		},
+		// Deferred conditional types with a nullish branch.
+		{Code: `
+interface Box {
+  get<H = never>(name: string): [H] extends [never] ? Box | null : Box;
+}
+declare const b: Box;
+b.get('a')?.get('b')?.get('c');
+`},
+		{Code: `
+interface Box {
+  get<H = never>(name: string): Box | ([H] extends [never] ? null : Box);
+}
+declare const b: Box;
+b.get('a')?.get('b')?.get('c');
+`},
+		{Code: `
+interface Box<H> {
+  next: [H] extends [never] ? Box<H> | null : Box<H>;
+}
+function foo<T>(b: Box<T>) {
+  b.next?.next?.next;
+}
+`},
+		// Unresolvable base constraint.
+		{Code: `
+interface Box {
+  get<H = never>(name: string): [H] extends [never] ? Box | null : H;
+}
+declare const b: Box;
+b.get('a')?.get('b')?.get('c');
+`},
 	}, []rule_tester.InvalidTestCase{
 		// Basic always truthy/falsy cases
 		{
@@ -3785,6 +3816,32 @@ function test(path: ` + "`/${string}`" + `) {
 }
 `,
 			Errors: []rule_tester.InvalidTestCaseError{{MessageId: "alwaysTruthy", Line: 3}},
+		},
+		// Deferred conditional type without a nullish branch.
+		{
+			Code: `
+interface Box {
+  get<H = never>(name: string): [H] extends [never] ? Box : Box;
+}
+declare const b: Box;
+b.get('a')?.get('b')?.get('c');
+`,
+			Errors: []rule_tester.InvalidTestCaseError{
+				{MessageId: "neverOptionalChain", Suggestions: []rule_tester.InvalidTestCaseSuggestion{{MessageId: "suggestRemoveOptionalChain", Output: `
+interface Box {
+  get<H = never>(name: string): [H] extends [never] ? Box : Box;
+}
+declare const b: Box;
+b.get('a')?.get('b').get('c');
+`}}},
+				{MessageId: "neverOptionalChain", Suggestions: []rule_tester.InvalidTestCaseSuggestion{{MessageId: "suggestRemoveOptionalChain", Output: `
+interface Box {
+  get<H = never>(name: string): [H] extends [never] ? Box : Box;
+}
+declare const b: Box;
+b.get('a').get('b')?.get('c');
+`}}},
+			},
 		},
 	})
 }
