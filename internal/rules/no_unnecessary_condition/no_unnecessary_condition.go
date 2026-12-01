@@ -521,6 +521,18 @@ var NoUnnecessaryConditionRule = rule.Rule{
 			return constraintType, false
 		}
 
+		// isConstrainedNullishType is isNullishType, but judges a conditional type by its
+		// base constraint. An unresolvable or unknown constraint may be nullish.
+		isConstrainedNullishType := func(t *checker.Type) bool {
+			return slices.ContainsFunc(utils.UnionTypeParts(t), func(part *checker.Type) bool {
+				if checker.Type_flags(part)&checker.TypeFlagsConditional == 0 {
+					return isNullishType(part)
+				}
+				constraint := checker.Checker_getBaseConstraintOfType(ctx.TypeChecker, part)
+				return constraint == nil || isNullableType(constraint)
+			})
+		}
+
 		getPropertyNameFromLiteralType := func(t *checker.Type) (string, bool) {
 			if t == nil {
 				return "", false
@@ -610,8 +622,9 @@ var NoUnnecessaryConditionRule = rule.Rule{
 			for _, part := range prevType.Types() {
 				signatures := ctx.TypeChecker.GetCallSignatures(part)
 				for _, sig := range signatures {
+					// Constrain so a conditional nullish return isn't misread as non-nullable.
 					returnType := ctx.TypeChecker.GetReturnTypeOfSignature(sig)
-					if returnType != nil && isNullishType(returnType) {
+					if returnType != nil && isConstrainedNullishType(returnType) {
 						isOwnNullable = true
 						break
 					}
@@ -682,7 +695,7 @@ var NoUnnecessaryConditionRule = rule.Rule{
 
 				propType := checker.Checker_getTypeOfPropertyOfType(ctx.TypeChecker, part, propertyName)
 				if propType != nil {
-					if isNullishType(propType) {
+					if isConstrainedNullishType(propType) {
 						isOwnNullable = true
 						break
 					}
